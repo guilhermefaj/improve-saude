@@ -37,6 +37,15 @@ EMAIL = "contato@improve.business"
 # Deixa claro que o documento não é um trabalho contratado da Improve.
 AVISO = ("Relatório gerado automaticamente e de graça pelo plugin Improve · Saúde Pública, a partir de uma conversa "
          "curta e dos dados enviados. Não é uma consultoria contratada nem foi revisado pela equipe da Improve Business.")
+# O mesmo relatório também sai pelo WhatsApp da Improve. Lá o agente marca "canal": "whatsapp" no documento.json
+# (ou RELATORIO_CANAL=whatsapp) e o PDF cita o canal certo. Sem essa marca, nada muda para quem usa o plugin.
+AVISO_WHATSAPP = ("Relatório gerado automaticamente e de graça pelo assistente do Relatório Inteligente de Saúde Pública, "
+                  "no WhatsApp da Improve Business, a partir de uma conversa curta e dos dados enviados. Não é uma "
+                  "consultoria contratada nem foi revisado pela equipe da Improve Business.")
+
+
+def pelo_whatsapp(doc):
+    return str(doc.get("canal") or os.environ.get("RELATORIO_CANAL") or "").strip().lower() == "whatsapp"
 MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
 
 esc = lambda s: html.escape(str(s if s is not None else ""), quote=True)
@@ -747,6 +756,15 @@ def render(doc, ev):
     ins = sorted(doc["insights"], key=lambda i: i["prioridade"])
     ctx = doc.get("contexto") or {}
     para = doc.get("para") or {}
+    if pelo_whatsapp(doc):
+        aviso = AVISO_WHATSAPP
+        privacidade = "Dados pessoais, quando enviados, são anonimizados, e nenhum aparece no relatório."
+        rodape = (f'Gerado em {esc(data_extenso())} pelo assistente do Relatório Inteligente de Saúde Pública, '
+                  f'no WhatsApp da <a href="{SITE}">improve.business</a>.')
+    else:
+        aviso = AVISO
+        privacidade = "Nenhum dado pessoal foi usado ou citado."
+        rodape = f'Gerado em {esc(data_extenso())} pelo plugin\n  <a href="{SITE}">Improve · Saúde Pública</a>, versão {c.VERSAO}.'
     sub = " · ".join(f'<span class="seg">{esc(x)}</span>' for x in [f"{m['nome']}/{m['uf']}" if m.get("nome") else "", f"{c.fmt_num(it['pop']['valor'])} habitantes ({it['pop']['periodo']})" if "pop" in it else "",
                                  f"região de saúde {nome_proprio(m['regiao_saude'])}" if m.get("regiao_saude") else ""] if x)
     kpis = "".join(
@@ -767,7 +785,7 @@ def render(doc, ev):
     <div><h4>Com o que cruzamos</h4>{lista(ctx.get("fontes_cruzadas"), it, rotulos=True)}</div>
   </div>
   <p class="para">{"Preparado para: " + plano(" · ".join(x for x in [para.get("cargo"), para.get("orgao")] if x)) if para else ""}</p>
-  <p class="aviso">{plano(AVISO)}</p>
+  <p class="aviso">{plano(aviso)}</p>
 </section>"""
     paginas = [capa, insight_principal(ins[0], ev, municipio, logo, marca)]
     if len(ins) > 1:
@@ -796,12 +814,11 @@ def render(doc, ev):
     paginas.append(f"""<section class="pagina" data-nome="De onde vem cada número">{marca}{topo(municipio, "De onde vem cada número", logo)}
   <table class="rastro"><colgroup><col style="width:30%"><col style="width:14%"><col style="width:14%"><col style="width:24%"><col style="width:18%"></colgroup><thead><tr><th>Indicador</th><th>Valor</th><th>Período</th><th>Fonte</th><th>Origem</th></tr></thead>
   <tbody>{rastro(doc, ev)}</tbody></table>
-  <div class="metodo"><p><strong>Como este documento foi feito.</strong> {plano(AVISO)} Ele foi montado
+  <div class="metodo"><p><strong>Como este documento foi feito.</strong> {plano(aviso)} Ele foi montado
   a partir de dados públicos agregados por município e do material que a secretaria compartilhou na conversa.
-  Nenhum dado pessoal foi usado ou citado. Os textos foram redigidos com apoio de inteligência artificial. Todos os números saíram
+  {privacidade} Os textos foram redigidos com apoio de inteligência artificial. Todos os números saíram
   das fontes acima e passaram por uma checagem automática antes da geração. Números sublinhados com pontilhado foram informados pela
-  secretaria e não foram conferidos em fonte oficial.</p><p>Gerado em {esc(data_extenso())} pelo plugin
-  <a href="{SITE}">Improve · Saúde Pública</a>, versão {c.VERSAO}.</p></div>
+  secretaria e não foram conferidos em fonte oficial.</p><p>{rodape}</p></div>
 </section>""")
     css = CSS + (f":root {{ --logo: url('{logo}'); }}" if logo else "")
     for k, v in C.items():
